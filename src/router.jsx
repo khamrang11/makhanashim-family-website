@@ -1,5 +1,5 @@
 import React from 'react';
-import { createBrowserRouter } from 'react-router-dom';
+import { createBrowserRouter, Navigate } from 'react-router-dom';
 import App from './App';
 
 // Pages
@@ -11,21 +11,34 @@ import Calendar from './pages/Calendar';
 import People from './pages/People';
 import Profile from './pages/Profile';
 
-// App is acting as the layout shell
+// ── Auth guard ────────────────────────────────────────────────────────────────
+// Redirects unauthenticated users back to /login
+const ProtectedRoute = ({ children }) => {
+    const user = localStorage.getItem('user');
+    if (!user) return <Navigate to="/login" replace />;
+    return children;
+};
+
+// ── Router ────────────────────────────────────────────────────────────────────
 export const router = createBrowserRouter([
+    {
+        // Root → redirect to /login (or /dashboard if already logged in)
+        path: '/',
+        element: <Navigate to="/login" replace />,
+    },
     {
         path: '/login',
         element: <Login />,
     },
     {
+        // All authenticated pages live under the Layout shell
         path: '/',
-        element: <App />,
+        element: (
+            <ProtectedRoute>
+                <App />
+            </ProtectedRoute>
+        ),
         children: [
-            // Redirect root to dashboard component indirectly
-            {
-                index: true,
-                element: <Dashboard />,
-            },
             {
                 path: 'dashboard',
                 element: <Dashboard />,
@@ -53,7 +66,8 @@ export const router = createBrowserRouter([
         ],
     },
     {
+        // Catch-all → back to login
         path: '*',
-        element: <Login />,
-    }
+        element: <Navigate to="/login" replace />,
+    },
 ]);

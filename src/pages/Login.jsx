@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Navigate } from 'react-router-dom';
 import loginBg from "../assets/images/loginbg.jpeg";
 
 const users = [
@@ -16,6 +16,11 @@ const Login = () => {
     const [password, setPassword] = useState('');
     const [error, setError] = useState('');
     const navigate = useNavigate();
+
+    // Already logged in → skip straight to dashboard
+    if (localStorage.getItem('user')) {
+        return <Navigate to="/dashboard" replace />;
+    }
 
     const handleLogin = (e) => {
         e.preventDefault();
