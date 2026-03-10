@@ -61,7 +61,7 @@ const Profile = () => {
                     },
                     async () => {
                         const downloadURL = await getDownloadURL(uploadTask.snapshot.ref);
-                        setFormData(prev => ({ ...prev, image: downloadURL }));
+                        setFormData(prev => ({ ...prev, photo: downloadURL }));
                         setUploadingPhoto(false);
                     }
                 );
@@ -144,8 +144,8 @@ const Profile = () => {
                     {/* Profile Image container - Negative Margin bridges the banner */}
                     <div className="relative -mt-24 sm:-mt-20 flex-shrink-0 z-10 mb-4 sm:mb-0 sm:mr-8 flex flex-col items-center">
                         <div className="w-40 h-40 sm:w-48 sm:h-48 rounded-full border-8 border-white bg-slate-100 shadow-md flex items-center justify-center overflow-hidden">
-                            {profile.image ? (
-                                <img src={profile.image} alt={profile.name} className="w-full h-full object-cover" />
+                            {profile.photo ? (
+                                <img src={profile.photo} alt={profile.name} className="w-full h-full object-cover" />
                             ) : (
                                 <User className="w-16 h-16 text-slate-300" />
                             )}
@@ -230,9 +230,9 @@ const Profile = () => {
                                 {/* Photo Upload Section */}
                                 <div className="flex flex-col sm:flex-row items-center sm:items-end gap-6 pb-6 border-b border-slate-100">
                                     <div className="w-28 h-28 rounded-full bg-slate-100 border-4 border-white shadow-md flex items-center justify-center overflow-hidden flex-shrink-0 relative group">
-                                        {formData.image ? (
+                                        {formData.photo ? (
                                             <>
-                                                <img src={formData.image} alt="Preview" className="w-full h-full object-cover" />
+                                                <img src={formData.photo} alt="Preview" className="w-full h-full object-cover" />
                                                 <div className="absolute inset-0 bg-black/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
                                                     <Upload className="h-6 w-6 text-white" />
                                                 </div>

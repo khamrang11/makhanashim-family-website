@@ -8,7 +8,8 @@ const users = [
     { username: "happy", password: "family02", name: "Happy Khamrang", role: "Family Member" },
     { username: "mayowung", password: "family03", name: "Mayowung Khamrang", role: "Family Member" },
     { username: "thotya", password: "family04", name: "Thotya Khamrang", role: "Family Member" },
-    { username: "thanganing", password: "family05", name: "Thanganing Khamrang", role: "Family Member" }
+    { username: "thanganing", password: "family05", name: "Thanganing Khamrang", role: "Family Member" },
+    { username: "mathun", password: "family07", name: "Mathun Khamrang", role: "Family Member" },
 ];
 
 const Login = () => {

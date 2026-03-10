@@ -9,15 +9,41 @@ import imageCompression from 'browser-image-compression';
 const People = () => {
     const [profiles, setProfiles] = useState(() => {
         const stored = localStorage.getItem("profiles");
-        return stored ? JSON.parse(stored) : initialProfiles;
+        let allProfiles = initialProfiles;
+
+        if (stored) {
+            try {
+                const saved = JSON.parse(stored);
+                // Merge initial profiles with saved changes by name or id
+                allProfiles = initialProfiles.map(def => {
+                    const match = saved.find(s => s.name === def.name || s.id === def.id);
+                    // Prioritize def for field structure, match for content
+                    return match ? { ...def, ...match, photo: match.photo || match.image || def.photo } : def;
+                });
+                // Add any additional user-created profiles
+                const initialNames = initialProfiles.map(p => p.name);
+                const extraProfiles = saved.filter(s => !initialNames.includes(s.name));
+                allProfiles = [...allProfiles, ...extraProfiles];
+            } catch (err) {
+                console.error("Error parsing stored profiles", err);
+            }
+        }
+
+        // Apply name-based deduplication
+        const uniqueProfiles = allProfiles.filter(
+            (profile, index, self) => index === self.findIndex(p => p.name === profile.name)
+        );
+
+        return uniqueProfiles;
     });
+
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [editingId, setEditingId] = useState(null);
     const [uploadingPhoto, setUploadingPhoto] = useState(false);
 
     // Form State
     const [formData, setFormData] = useState({
-        name: '', image: null, phone: '', email: '', bio: '',
+        name: '', photo: null, phone: '', email: '', bio: '',
         facebook: '', instagram: '', twitter: '', linkedin: ''
     });
 
@@ -82,7 +108,7 @@ const People = () => {
                     },
                     async () => {
                         const downloadURL = await getDownloadURL(uploadTask.snapshot.ref);
-                        setFormData(prev => ({ ...prev, image: downloadURL }));
+                        setFormData(prev => ({ ...prev, photo: downloadURL }));
                         setUploadingPhoto(false);
                     }
                 );
@@ -102,13 +128,22 @@ const People = () => {
         if (editingId) {
             newProfiles = profiles.map(p => p.id === editingId ? { ...formData, id: editingId } : p);
         } else {
+            // Prevent future duplicates by name
+            if (profiles.some(p => p.name.trim().toLowerCase() === formData.name.trim().toLowerCase())) {
+                alert("A profile with this name already exists.");
+                return;
+            }
             const newProfile = { id: Date.now(), ...formData };
             newProfiles = [...profiles, newProfile];
         }
 
-        setProfiles(newProfiles);
+        const uniqueProfiles = newProfiles.filter(
+            (profile, index, self) => index === self.findIndex(p => p.name === profile.name)
+        );
+
+        setProfiles(uniqueProfiles);
         try {
-            localStorage.setItem("profiles", JSON.stringify(newProfiles));
+            localStorage.setItem("profiles", JSON.stringify(uniqueProfiles));
         } catch (error) {
             console.error("Error saving profile", error);
             alert("Storage limit exceeded! The profile image is too large. Please upload smaller images.");
@@ -138,57 +173,81 @@ const People = () => {
 
             {/* Grid Layout of Cards */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
-                {profiles.map(profile => (
-                    <div key={profile.id} className="bg-white rounded-3xl shadow-sm border border-slate-100 overflow-hidden hover:shadow-xl hover:border-slate-200 transition-all duration-300 flex flex-col items-center p-8 group">
+                {profiles.map(profile => {
+                    // Get initials for fallback (e.g., "John Doe" -> "JD")
+                    const initials = profile.name
+                        .split(' ')
+                        .map(n => n[0])
+                        .join('')
+                        .toUpperCase();
 
-                        <div className="relative w-32 h-32 rounded-full mb-5 shadow-inner border-4 border-slate-50 overflow-hidden bg-slate-100 flex items-center justify-center">
-                            {profile.image ? (
-                                <img src={profile.image} alt={profile.name} className="w-full h-full object-cover" />
-                            ) : (
-                                <UserIcon className="w-12 h-12 text-slate-300" />
+                    return (
+                        <div key={profile.id} className="bg-white rounded-xl shadow-lg p-6 flex flex-col items-center hover:shadow-xl transition-shadow duration-300">
+
+                            {/* Profile Photo */}
+                            <div className="w-24 h-24 rounded-full overflow-hidden shadow-sm bg-slate-100 flex items-center justify-center">
+                                {profile.photo ? (
+                                    <img src={profile.photo} alt={profile.name} className="w-full h-full object-cover" />
+                                ) : (
+                                    <div className="w-full h-full bg-gray-200 flex items-center justify-center text-gray-500 font-bold text-xl">
+                                        {initials}
+                                    </div>
+                                )}
+                            </div>
+
+                            {/* Info */}
+                            <h3 className="mt-4 font-semibold text-lg text-slate-800">{profile.name}</h3>
+
+                            <p className="text-gray-500 text-center text-sm mt-1 line-clamp-2 min-h-[2.5rem]">
+                                {profile.bio || "Family member profile"}
+                            </p>
+
+                            <div className="mt-3 text-sm text-slate-600 text-center space-y-1">
+                                {profile.phone && <p>{profile.phone}</p>}
+                                {profile.email && <p className="truncate">{profile.email}</p>}
+                            </div>
+
+                            {/* Social Links as requested */}
+                            <div className="mt-4 flex gap-4 text-sm">
+                                {profile.instagram && (
+                                    <a href={profile.instagram} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline font-medium">
+                                        Instagram
+                                    </a>
+                                )}
+                                {profile.facebook && (
+                                    <a href={profile.facebook} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline font-medium">
+                                        Facebook
+                                    </a>
+                                )}
+                            </div>
+
+                            <Link
+                                to={`/profile/${profile.id}`}
+                                className="mt-5 w-full py-2 bg-slate-50 hover:bg-slate-100 text-slate-600 font-medium rounded-lg transition-colors text-center text-xs border border-slate-100"
+                            >
+                                View Detailed Profile
+                            </Link>
+
+                            {/* Admin Controls */}
+                            {isAdmin && (
+                                <div className="flex w-full space-x-2 mt-3 pt-3 border-t border-slate-100">
+                                    <button
+                                        onClick={(e) => { e.preventDefault(); handleOpenModal(profile); }}
+                                        className="flex-1 flex justify-center items-center py-1.5 bg-white text-slate-500 hover:text-blue-600 hover:bg-blue-50 rounded-lg text-xs border border-slate-200"
+                                    >
+                                        <Edit className="w-3.5 h-3.5 mr-1" /> Edit
+                                    </button>
+                                    <button
+                                        onClick={(e) => { e.preventDefault(); handleDelete(e, profile.id); }}
+                                        className="px-2 py-1.5 bg-white text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg border border-slate-200"
+                                    >
+                                        <Trash2 className="w-3.5 h-3.5" />
+                                    </button>
+                                </div>
                             )}
                         </div>
-
-                        <h3 className="text-lg font-bold text-slate-800 text-center mb-1 group-hover:text-primary-600 transition-colors line-clamp-1">{profile.name}</h3>
-
-                        {(profile.phone || profile.email) && (
-                            <div className="text-xs text-slate-500 text-center mb-3 w-full flex flex-col space-y-1">
-                                {profile.phone && <span>{profile.phone}</span>}
-                                {profile.email && <span className="truncate w-full">{profile.email}</span>}
-                            </div>
-                        )}
-
-                        <p className="text-sm text-slate-500 text-center line-clamp-2 mb-6 h-10 w-full">
-                            {profile.bio || "No bio provided."}
-                        </p>
-
-                        <Link
-                            to={`/profile/${profile.id}`}
-                            className="mt-auto w-full py-2.5 bg-slate-50 hover:bg-primary-50 text-slate-700 hover:text-primary-600 font-semibold rounded-xl transition-colors text-center text-sm border border-slate-100 hover:border-primary-100"
-                        >
-                            View Profile
-                        </Link>
-
-                        {/* Admin Controls */}
-                        {isAdmin && (
-                            <div className="flex w-full space-x-2 mt-3 pt-3 border-t border-slate-100">
-                                <button
-                                    onClick={(e) => { e.preventDefault(); handleOpenModal(profile); }}
-                                    className="flex-1 flex justify-center items-center py-2 bg-white text-slate-500 hover:text-primary-600 hover:bg-slate-50 rounded-lg text-xs font-medium border border-slate-200 transition-colors shadow-sm"
-                                >
-                                    <Edit className="w-3.5 h-3.5 mr-1" /> Edit
-                                </button>
-                                <button
-                                    onClick={(e) => { e.preventDefault(); handleDelete(e, profile.id); }}
-                                    className="flex justify-center items-center px-3 py-2 bg-white text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg border border-slate-200 transition-colors shadow-sm"
-                                    title="Delete Profile"
-                                >
-                                    <Trash2 className="w-4 h-4" />
-                                </button>
-                            </div>
-                        )}
-                    </div>
-                ))}
+                    );
+                })}
                 {profiles.length === 0 && (
                     <div className="col-span-full py-12 flex flex-col items-center justify-center text-slate-500 bg-white rounded-3xl border border-dashed border-slate-200">
                         <UserIcon className="h-12 w-12 text-slate-300 mb-3" />
@@ -216,8 +275,8 @@ const People = () => {
                                 {/* Photo Upload */}
                                 <div className="flex flex-col items-center pb-4">
                                     <div className="w-24 h-24 rounded-full bg-slate-100 border border-slate-200 flex items-center justify-center overflow-hidden mb-3">
-                                        {formData.image ? (
-                                            <img src={formData.image} alt="Preview" className="w-full h-full object-cover" />
+                                        {formData.photo ? (
+                                            <img src={formData.photo} alt="Preview" className="w-full h-full object-cover" />
                                         ) : (
                                             <UserIcon className="h-8 w-8 text-slate-300" />
                                         )}
