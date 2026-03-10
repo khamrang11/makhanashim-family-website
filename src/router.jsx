@@ -14,8 +14,8 @@ import Profile from './pages/Profile';
 // ── Auth guard ────────────────────────────────────────────────────────────────
 // Redirects unauthenticated users back to /login
 const ProtectedRoute = ({ children }) => {
-    const user = localStorage.getItem('user');
-    if (!user) return <Navigate to="/login" replace />;
+    const isLoggedIn = localStorage.getItem('isLoggedIn');
+    if (isLoggedIn !== 'true') return <Navigate to="/login" replace />;
     return children;
 };
 

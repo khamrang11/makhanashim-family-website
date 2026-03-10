@@ -11,6 +11,7 @@ const Navbar = ({ toggleSidebar }) => {
 
     const handleLogout = () => {
         localStorage.removeItem("user");
+        localStorage.removeItem("isLoggedIn");
         navigate('/login');
     };
 

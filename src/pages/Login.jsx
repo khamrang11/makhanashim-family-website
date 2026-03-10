@@ -19,7 +19,7 @@ const Login = () => {
     const navigate = useNavigate();
 
     // Already logged in → skip straight to dashboard
-    if (localStorage.getItem('user')) {
+    if (localStorage.getItem('isLoggedIn') === 'true') {
         return <Navigate to="/dashboard" replace />;
     }
 
@@ -33,6 +33,7 @@ const Login = () => {
 
         if (user) {
             localStorage.setItem("user", JSON.stringify(user));
+            localStorage.setItem("isLoggedIn", "true");
             navigate('/dashboard');
         } else {
             setError('Invalid username or password');

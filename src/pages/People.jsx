@@ -7,35 +7,50 @@ import { ref, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
 import imageCompression from 'browser-image-compression';
 
 const People = () => {
-    const [profiles, setProfiles] = useState(() => {
+    // State for ALL profiles (including hidden ones to prevent data loss on save)
+    const [allProfiles, setAllProfiles] = useState(() => {
         const stored = localStorage.getItem("profiles");
-        let allProfiles = initialProfiles;
+        let profiles = initialProfiles;
 
         if (stored) {
             try {
                 const saved = JSON.parse(stored);
-                // Merge initial profiles with saved changes by name or id
-                allProfiles = initialProfiles.map(def => {
+                // Merge initial profiles with saved changes
+                profiles = initialProfiles.map(def => {
                     const match = saved.find(s => s.name === def.name || s.id === def.id);
-                    // Prioritize def for field structure, match for content
                     return match ? { ...def, ...match, photo: match.photo || match.image || def.photo } : def;
                 });
-                // Add any additional user-created profiles
+                // Add user-created profiles
                 const initialNames = initialProfiles.map(p => p.name);
                 const extraProfiles = saved.filter(s => !initialNames.includes(s.name));
-                allProfiles = [...allProfiles, ...extraProfiles];
+                profiles = [...profiles, ...extraProfiles];
             } catch (err) {
-                console.error("Error parsing stored profiles", err);
+                console.error("Error loading profiles", err);
             }
         }
 
-        // Apply name-based deduplication
-        const uniqueProfiles = allProfiles.filter(
-            (profile, index, self) => index === self.findIndex(p => p.name === profile.name)
-        );
-
-        return uniqueProfiles;
+        // Deduplicate
+        return profiles.filter((p, i, s) => i === s.findIndex(x => x.name === p.name));
     });
+
+    // Derived display list (filtered and sorted)
+    const displayProfiles = React.useMemo(() => {
+        const familyOrder = [
+            "Ngahankui Khamrang", "Happy Khamrang", "Mayowung Khamrang",
+            "Thotya Khamrang", "Thanganing Khamrang", "Mathun Khamrang"
+        ];
+
+        return allProfiles
+            .filter(p => !["Chiri Khamrang", "Vakhapla Khamrang"].includes(p.name))
+            .sort((a, b) => {
+                const idxA = familyOrder.indexOf(a.name);
+                const idxB = familyOrder.indexOf(b.name);
+                if (idxA !== -1 && idxB !== -1) return idxA - idxB;
+                if (idxA !== -1) return -1;
+                if (idxB !== -1) return 1;
+                return a.name.localeCompare(b.name);
+            });
+    }, [allProfiles]);
 
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [editingId, setEditingId] = useState(null);
@@ -58,7 +73,7 @@ const People = () => {
         } else {
             setEditingId(null);
             setFormData({
-                name: '', image: null, phone: '', email: '', bio: '',
+                name: '', photo: null, phone: '', email: '', bio: '',
                 facebook: '', instagram: '', twitter: '', linkedin: ''
             });
         }
@@ -69,7 +84,7 @@ const People = () => {
         setIsModalOpen(false);
         setEditingId(null);
         setFormData({
-            name: '', image: null, phone: '', email: '', bio: '',
+            name: '', photo: null, phone: '', email: '', bio: '',
             facebook: '', instagram: '', twitter: '', linkedin: ''
         });
     };
@@ -78,9 +93,9 @@ const People = () => {
         e.preventDefault();
         e.stopPropagation();
         if (window.confirm("Are you sure you want to delete this profile?")) {
-            const updatedProfiles = profiles.filter(p => p.id !== id);
-            setProfiles(updatedProfiles);
-            localStorage.setItem("profiles", JSON.stringify(updatedProfiles));
+            const updated = allProfiles.filter(p => p.id !== id);
+            setAllProfiles(updated);
+            localStorage.setItem("profiles", JSON.stringify(updated));
         }
     };
 
@@ -124,29 +139,23 @@ const People = () => {
         e.preventDefault();
         if (!formData.name) return;
 
-        let newProfiles;
+        let updated;
         if (editingId) {
-            newProfiles = profiles.map(p => p.id === editingId ? { ...formData, id: editingId } : p);
+            updated = allProfiles.map(p => p.id === editingId ? { ...formData, id: editingId } : p);
         } else {
-            // Prevent future duplicates by name
-            if (profiles.some(p => p.name.trim().toLowerCase() === formData.name.trim().toLowerCase())) {
+            if (allProfiles.some(p => p.name.trim().toLowerCase() === formData.name.trim().toLowerCase())) {
                 alert("A profile with this name already exists.");
                 return;
             }
-            const newProfile = { id: Date.now(), ...formData };
-            newProfiles = [...profiles, newProfile];
+            updated = [...allProfiles, { id: Date.now(), ...formData }];
         }
 
-        const uniqueProfiles = newProfiles.filter(
-            (profile, index, self) => index === self.findIndex(p => p.name === profile.name)
-        );
-
-        setProfiles(uniqueProfiles);
+        setAllProfiles(updated);
         try {
-            localStorage.setItem("profiles", JSON.stringify(uniqueProfiles));
+            localStorage.setItem("profiles", JSON.stringify(updated));
         } catch (error) {
-            console.error("Error saving profile", error);
-            alert("Storage limit exceeded! The profile image is too large. Please upload smaller images.");
+            console.error("Save error", error);
+            alert("Error: Storage limit exceeded.");
         }
         handleCloseModal();
     };
@@ -173,7 +182,7 @@ const People = () => {
 
             {/* Grid Layout of Cards */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
-                {profiles.map(profile => {
+                {displayProfiles.map(profile => {
                     // Get initials for fallback (e.g., "John Doe" -> "JD")
                     const initials = profile.name
                         .split(' ')
@@ -182,40 +191,36 @@ const People = () => {
                         .toUpperCase();
 
                     return (
-                        <div key={profile.id} className="bg-white rounded-xl shadow-lg p-6 flex flex-col items-center hover:shadow-xl transition-shadow duration-300">
+                        <div key={profile.id} className="bg-white rounded-xl shadow-lg p-6 flex flex-col items-center hover:shadow-xl transition-all duration-300">
 
                             {/* Profile Photo */}
-                            <div className="w-24 h-24 rounded-full overflow-hidden shadow-sm bg-slate-100 flex items-center justify-center">
-                                {profile.photo ? (
-                                    <img src={profile.photo} alt={profile.name} className="w-full h-full object-cover" />
-                                ) : (
-                                    <div className="w-full h-full bg-gray-200 flex items-center justify-center text-gray-500 font-bold text-xl">
-                                        {initials}
-                                    </div>
-                                )}
-                            </div>
+                            <img
+                                src={profile.photo || "/placeholder-user.png"}
+                                alt={profile.name}
+                                className="w-24 h-24 rounded-full object-cover shadow-sm bg-slate-100"
+                            />
 
                             {/* Info */}
-                            <h3 className="mt-4 font-semibold text-lg text-slate-800">{profile.name}</h3>
+                            <h3 className="mt-3 font-semibold text-lg text-slate-800">{profile.name}</h3>
 
                             <p className="text-gray-500 text-center text-sm mt-1 line-clamp-2 min-h-[2.5rem]">
                                 {profile.bio || "Family member profile"}
                             </p>
 
-                            <div className="mt-3 text-sm text-slate-600 text-center space-y-1">
+                            <div className="mt-2 text-sm text-slate-600 text-center space-y-0.5">
                                 {profile.phone && <p>{profile.phone}</p>}
-                                {profile.email && <p className="truncate">{profile.email}</p>}
+                                {profile.email && <p className="truncate px-4">{profile.email}</p>}
                             </div>
 
                             {/* Social Links as requested */}
-                            <div className="mt-4 flex gap-4 text-sm">
+                            <div className="mt-4 flex gap-4 text-sm font-medium">
                                 {profile.instagram && (
-                                    <a href={profile.instagram} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline font-medium">
+                                    <a href={profile.instagram} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:text-blue-700 transition-colors">
                                         Instagram
                                     </a>
                                 )}
                                 {profile.facebook && (
-                                    <a href={profile.facebook} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline font-medium">
+                                    <a href={profile.facebook} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:text-blue-700 transition-colors">
                                         Facebook
                                     </a>
                                 )}
@@ -223,7 +228,7 @@ const People = () => {
 
                             <Link
                                 to={`/profile/${profile.id}`}
-                                className="mt-5 w-full py-2 bg-slate-50 hover:bg-slate-100 text-slate-600 font-medium rounded-lg transition-colors text-center text-xs border border-slate-100"
+                                className="mt-5 text-slate-400 hover:text-slate-600 transition-colors text-xs font-medium"
                             >
                                 View Detailed Profile
                             </Link>
@@ -248,7 +253,7 @@ const People = () => {
                         </div>
                     );
                 })}
-                {profiles.length === 0 && (
+                {displayProfiles.length === 0 && (
                     <div className="col-span-full py-12 flex flex-col items-center justify-center text-slate-500 bg-white rounded-3xl border border-dashed border-slate-200">
                         <UserIcon className="h-12 w-12 text-slate-300 mb-3" />
                         <p className="text-lg font-medium">No profiles found</p>
